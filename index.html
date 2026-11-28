@@ -78,24 +78,31 @@ const SVCS = [
   {id:"lifedeli", name:"ライフデリ", catch:"年中無休。毎日 作りたてを届けてくれる",
    price:590, rice:"ごはん付き（大盛り＋65円）", days:"毎日（正月3日間だけ休み）", type:"お店で作って その日に配達",
    note:"東大阪市内どこでも配達。1食から注文できて配達料なし。",
-   url:"https://www.lifedeli-higashiosaka.com/", tel:"06-6732-4590"},
+   url:"https://www.lifedeli-higashiosaka.com/menu_normal/", week:"https://www.lifedeli-higashiosaka.com/menu_normal/", weekLabel:"今月の献立表と写真", tel:"06-6732-4590"},
   {id:"cook123", name:"宅配クック123", catch:"毎日配達。量が多い「ボリューム食」もある",
    price:594, rice:"ごはん付き", days:"毎日（正月3日間だけ休み）", type:"お店で作って その日に配達",
    note:"量を多めにしたい時は「健康ボリューム食」1食734円。東大阪市内どこでも配達。",
-   url:"https://lifood.jp/shop/1940", tel:"072-964-7123"},
+   url:"https://takuhaicook123.jp/weekly", week:"https://takuhaicook123.jp/weekly", weekLabel:"今週の献立（写真つき）", tel:"072-964-7123"},
   {id:"fureai", name:"配食のふれ愛", catch:"5つの中でいちばん安い",
    price:540, rice:"ごはん付き（おかず大盛り＋108円）", days:"月〜土（日曜休み）", type:"お店で作って その日に配達",
-   note:"御厨南のお店。衣摺が配達エリアに入るかは確認中。",
-   url:"https://gohan.soudan-anshin.com/service/1121/", tel:"06-7502-9862"},
+   note:"御厨南のお店。献立表はお店から取り寄せ。衣摺が配達エリアに入るかは確認中。",
+   url:"https://www.h-fureai.com/menu/#genki", week:"", weekLabel:"", tel:"06-7502-9862"},
   {id:"niji", name:"にじの会（長瀬）", catch:"長瀬のすぐ近く。好き嫌いにも合わせてくれる",
    price:626, rice:"ごはん付き（大盛り＋30円）", days:"月〜土（日曜休み）", type:"お店で作って その日に配達",
-   note:"長瀬1丁目の福祉法人が運営。衣摺が配達エリアに入るかは確認中。",
-   url:"https://www.city.higashiosaka.lg.jp/0000023626.html", tel:"06-6727-3082"},
+   note:"長瀬1丁目の福祉法人が運営。ホームページが無いので、写真・献立はお店から取り寄せ。衣摺が配達エリアに入るかは確認中。",
+   url:"", week:"", weekLabel:"", tel:"06-6727-3082"},
   {id:"watami", name:"ワタミの宅食「まごころ御膳」", catch:"全国チェーン。栄養バランスの基準がはっきり",
    price:710, rice:"ごはん付き（約150g）／約500kcal", days:"月〜金（土日も届くコースあり）", type:"冷蔵で届く。レンジで温めるだけ",
    note:"主菜＋副菜3品、塩分2.5g以下。量を増やすなら「まごころおかず」（690円・ごはん別）も選べる。",
-   url:"https://www.watami-takushoku.co.jp/item/2772", tel:"0120-321-510"}
+   url:"https://www.watami-takushoku.co.jp/item/2772", week:"WATAMI", weekLabel:"今週の献立表", tel:"0120-321-510"}
 ];
+// ワタミは今週月曜日付の献立PDF
+function weekUrl(s){
+  if(s.week!=="WATAMI") return s.week;
+  const d=new Date(); d.setDate(d.getDate()-((d.getDay()+6)%7));
+  const p=n=>String(n).padStart(2,"0");
+  return `https://s3-ap-northeast-1.amazonaws.com/media.watami-takushoku.co.jp/pdf/bento/c_${String(d.getFullYear()).slice(2)}${p(d.getMonth()+1)}${p(d.getDate())}.pdf`;
+}
 const FREQ = ["毎日","日曜以外","平日だけ","週3日くらい"];
 
 const state = {picks:[], freq:null, memo:""};
@@ -108,7 +115,7 @@ function demoSave(a){try{localStorage.setItem("yuushoku_demo",JSON.stringify(a))
 
 function render(){
   let h=`<section class="step"><h2><span class="num">1</span>食べてみたいものを押す</h2>
-    <p class="lead">2つまで えらべます（押した順が 第1・第2希望）。お弁当の写真は「写真を見る」で見られます。</p>`;
+    <p class="lead">2つまで えらべます（押した順が 第1・第2希望）。「写真」「献立」を押すと、お店のページで見られます。</p>`;
   SVCS.forEach(s=>{
     const r=state.picks.indexOf(s.id);
     h+=`<div class="svc ${r>=0?"on":""}"><div class="rank">第${r+1}</div>
@@ -123,7 +130,8 @@ function render(){
       <div class="note">💡 ${s.note}</div>
       <div class="btns">
         <button class="btn sel" data-pick="${s.id}">${r>=0?"✓ えらんだ（取消）":"これを食べてみたい"}</button>
-        <a class="btn" href="${s.url}" target="_blank" rel="noopener">写真を見る</a>
+        ${s.url&&s.url!==s.week?`<a class="btn" href="${s.url}" target="_blank" rel="noopener">📷 お弁当の写真</a>`:""}
+        ${s.week?`<a class="btn" href="${weekUrl(s)}" target="_blank" rel="noopener">📅 ${s.weekLabel}</a>`:""}
       </div></div>`;
   });
   h+=`</section><section class="step"><h2><span class="num">2</span>何日くらい 届けてほしい？</h2><div class="opts">`;
@@ -165,14 +173,22 @@ $("#sendBtn").addEventListener("click",async()=>{
     else{
       // スプレッドシート未設定の間は、LINEで息子に送る
       const a=demoLoad(); a.unshift(rec); demoSave(a);
-      const text=`【夕ごはん選び】\n${rec.picks.join("\n")}\n頻度：${rec.freq}\nひとこと：${rec.memo||"なし"}`;
-      location.href="https://line.me/R/share?text="+encodeURIComponent(text);
     }
+    const lineText=`【夕ごはん選び】\n${rec.picks.join("\n")}\n頻度：${rec.freq}\nひとこと：${rec.memo||"なし"}`;
     $("#bar").style.display="none";
-    $("#app").innerHTML=`<div class="step done"><div class="big">✅</div><h2>送りました！</h2>
-      <p>${GAS_URL?"申し込みは 息子がします。":"LINEが開いたら、送り先に 息子をえらんで 送ってください。"}</p><p style="font-size:16px;color:var(--sub)">${rec.picks.map(esc).join("<br>")}</p>
+    $("#app").innerHTML=`<div class="step done"><div class="big">${GAS_URL?"✅":"📨"}</div>
+      <h2>${GAS_URL?"送りました！":"あと少し！"}</h2>
+      <p style="font-size:16px;color:var(--sub)">${rec.picks.map(esc).join("<br>")}</p>
+      ${GAS_URL?"<p>申し込みは 息子がします。</p>":`<p><b>下の緑のボタンを押して、LINEで 息子に送ってください。</b></p>
+      <p><a class="btn main" style="background:#06c755;border-color:#06c755;font-size:20px;padding:14px 22px" href="https://line.me/R/msg/text/?${encodeURIComponent(lineText)}">LINEで送る</a></p>
+      <p><button class="btn" id="copyBtn">うまく開かない時：文章をコピー</button></p>`}
       <button class="btn" onclick="location.reload()">えらび直す</button></div>`;
     window.scrollTo(0,0);
+    const cb=document.getElementById("copyBtn");
+    if(cb) cb.onclick=async()=>{
+      try{ await navigator.clipboard.writeText(lineText); cb.textContent="コピーしました。LINEに貼り付けて送ってください"; }
+      catch(e){ prompt("この文章をコピーして、LINEで送ってください", lineText); }
+    };
   }catch(err){ alert("送れませんでした。もう一度押してください。"); b.disabled=false; b.textContent="送る"; }
 });
 
@@ -187,7 +203,7 @@ async function renderSon(){
   let h=GAS_URL?"":`<div class="err">お試しモード（GAS_URL未設定）：このブラウザ内のデータだけ表示しています。</div><br>`;
   rows.forEach((r,i)=>{
     const ids=String(r.pickIds||"").split(",").filter(Boolean);
-    const contact=ids.map(id=>{const s=SVCS.find(x=>x.id===id); return s?`<div>${esc(s.name)}：<a href="tel:${s.tel}">${s.tel}</a>／<a href="${s.url}" target="_blank" rel="noopener">ページ</a></div>`:"";}).join("");
+    const contact=ids.map(id=>{const s=SVCS.find(x=>x.id===id); return s?`<div>${esc(s.name)}：<a href="tel:${s.tel}">${s.tel}</a>／${s.url?`<a href="${s.url}" target="_blank" rel="noopener">ページ</a>`:""}</div>`:"";}).join("");
     const picks=Array.isArray(r.picks)?r.picks:String(r.picks||"").split("\n");
     h+=`<div class="rec"><h3>${i===0?"🆕 最新：":""}${esc(r.at)}</h3><table>
       <tr><th>希望</th><td>${picks.map(esc).join("<br>")}</td></tr>
