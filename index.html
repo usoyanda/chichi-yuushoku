@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夕ごはん選び</title>
+<style>
+:root{--bg:#fbf8f3;--card:#fff;--ink:#2b2622;--sub:#6b625a;--line:#e4dcd1;--accent:#c4561d;--accent-soft:#fbe9df;--ok:#2f7d4a;--ok-soft:#e3f2e8;--warn:#a86a00;--warn-soft:#fff3d6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif;font-size:18px;line-height:1.6}
+header{background:var(--accent);color:#fff;padding:16px;text-align:center}
+header h1{margin:0;font-size:24px}
+header p{margin:4px 0 0;font-size:15px;opacity:.9}
+main{max-width:720px;margin:0 auto;padding:16px 16px 140px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:18px}
+.step h2{margin:0 0 4px;font-size:21px}
+.step .lead{margin:0 0 12px;color:var(--sub);font-size:16px}
+.num{display:inline-block;background:var(--accent);color:#fff;border-radius:50%;width:30px;height:30px;text-align:center;line-height:30px;font-size:17px;margin-right:6px}
+.svc{border:2px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;position:relative;background:#fff}
+.svc.on{border-color:var(--ok);background:var(--ok-soft)}
+.svc h3{margin:0;font-size:21px;padding-right:56px}
+.svc .catch{font-size:16px;color:var(--accent);font-weight:bold;margin-top:2px}
+.rank{position:absolute;top:10px;right:10px;width:46px;height:46px;border-radius:50%;background:var(--ok);color:#fff;font-weight:bold;text-align:center;line-height:46px;font-size:15px;display:none}
+.svc.on .rank{display:block}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.fact{background:var(--bg);border-radius:8px;padding:6px 8px;font-size:15px}
+.fact b{display:block;font-size:18px}
+.note{font-size:15px;color:var(--sub);margin:6px 0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.btn{font:inherit;font-size:17px;border-radius:10px;padding:10px 14px;border:2px solid var(--accent);background:#fff;color:var(--accent);cursor:pointer;text-decoration:none;display:inline-block}
+.btn.main{background:var(--accent);color:#fff}
+.btn.sel{border-color:var(--ok);color:var(--ok);flex:1;min-width:150px}
+.svc.on .btn.sel{background:var(--ok);color:#fff}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{font:inherit;font-size:17px;padding:10px 14px;border:2px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;color:inherit}
+.opt.on{border-color:var(--accent);background:var(--accent-soft);font-weight:bold}
+textarea{width:100%;font:inherit;font-size:17px;padding:10px;border:2px solid var(--line);border-radius:10px;min-height:90px}
+.empty{color:var(--sub);font-size:16px;padding:8px 0}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--line);padding:10px 16px;box-shadow:0 -4px 12px rgba(0,0,0,.06)}
+.bar .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.bar .sum{flex:1;font-size:15px}
+.bar .sum b{font-size:18px}
+.bar .btn{padding:12px 18px;font-size:19px}
+.btn:disabled{opacity:.4;cursor:default}
+.done{text-align:center;padding:30px 16px}
+.done .big{font-size:60px}
+.disclaimer{font-size:13px;color:var(--sub);margin-top:20px}
+.rec{border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px;margin-bottom:14px}
+.rec h3{margin:0 0 6px;font-size:19px}
+.rec table{width:100%;border-collapse:collapse;font-size:16px}
+.rec td,.rec th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.rec th{width:30%;color:var(--sub);font-weight:normal}
+.err{background:var(--warn-soft);color:var(--warn);padding:10px;border-radius:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl">お父さんの 夕ごはん選び</h1>
+  <p id="subttl">食べてみたいものを押して、さいごに「送る」</p>
+</header>
+<main id="app"></main>
+<div class="bar" id="bar">
+  <div class="in">
+    <div class="sum" id="sum">まだ えらんでいません</div>
+    <button class="btn main" id="sendBtn" disabled>送る</button>
+  </div>
+</div>
+
+<script>
+/* ===== 設定 =====
+ * Google Apps Script のウェブアプリURL。空欄のままだと「お試しモード」（このブラウザ内にだけ保存）。 */
+const GAS_URL = "";
+const BUDGET = 20000, MEALS = 30;
+
+/* ===== 選抜した5サービス =====
+ * 料金は東大阪市の協力店一覧（2026年5月26日現在）およびワタミ公式サイト（2026年11月時点）の表示。 */
+const SVCS = [
+  {id:"lifedeli", name:"ライフデリ", catch:"年中無休。毎日 作りたてを届けてくれる",
+   price:590, rice:"ごはん付き（大盛り＋65円）", days:"毎日（正月3日間だけ休み）", type:"お店で作って その日に配達",
+   note:"東大阪市内どこでも配達。1食から注文できて配達料なし。",
+   url:"https://www.lifedeli-higashiosaka.com/", tel:"06-6732-4590"},
+  {id:"cook123", name:"宅配クック123", catch:"毎日配達。量が多い「ボリューム食」もある",
+   price:594, rice:"ごはん付き", days:"毎日（正月3日間だけ休み）", type:"お店で作って その日に配達",
+   note:"量を多めにしたい時は「健康ボリューム食」1食734円。東大阪市内どこでも配達。",
+   url:"https://lifood.jp/shop/1940", tel:"072-964-7123"},
+  {id:"fureai", name:"配食のふれ愛", catch:"5つの中でいちばん安い",
+   price:540, rice:"ごはん付き（おかず大盛り＋108円）", days:"月〜土（日曜休み）", type:"お店で作って その日に配達",
+   note:"御厨南のお店。衣摺が配達エリアに入るかは確認中。",
+   url:"https://gohan.soudan-anshin.com/service/1121/", tel:"06-7502-9862"},
+  {id:"niji", name:"にじの会（長瀬）", catch:"長瀬のすぐ近く。好き嫌いにも合わせてくれる",
+   price:626, rice:"ごはん付き（大盛り＋30円）", days:"月〜土（日曜休み）", type:"お店で作って その日に配達",
+   note:"長瀬1丁目の福祉法人が運営。衣摺が配達エリアに入るかは確認中。",
+   url:"https://www.city.higashiosaka.lg.jp/0000023626.html", tel:"06-6727-3082"},
+  {id:"watami", name:"ワタミの宅食「まごころ御膳」", catch:"全国チェーン。栄養バランスの基準がはっきり",
+   price:710, rice:"ごはん付き（約150g）／約500kcal", days:"月〜金（土日も届くコースあり）", type:"冷蔵で届く。レンジで温めるだけ",
+   note:"主菜＋副菜3品、塩分2.5g以下。量を増やすなら「まごころおかず」（690円・ごはん別）も選べる。",
+   url:"https://www.watami-takushoku.co.jp/item/2772", tel:"0120-321-510"}
+];
+const FREQ = ["毎日","日曜以外","平日だけ","週3日くらい"];
+
+const state = {picks:[], freq:null, memo:""};
+const $ = s=>document.querySelector(s);
+const yen = n=>n.toLocaleString()+"円";
+const esc = s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let demoMem=[];
+function demoLoad(){try{return JSON.parse(localStorage.getItem("yuushoku_demo")||"[]");}catch(e){return demoMem;}}
+function demoSave(a){try{localStorage.setItem("yuushoku_demo",JSON.stringify(a));}catch(e){demoMem=a;}}
+
+function render(){
+  let h=`<section class="step"><h2><span class="num">1</span>食べてみたいものを押す</h2>
+    <p class="lead">2つまで えらべます（押した順が 第1・第2希望）。お弁当の写真は「写真を見る」で見られます。</p>`;
+  SVCS.forEach(s=>{
+    const r=state.picks.indexOf(s.id);
+    h+=`<div class="svc ${r>=0?"on":""}"><div class="rank">第${r+1}</div>
+      <h3>${s.name}</h3><div class="catch">${s.catch}</div>
+      <div class="facts">
+        <div class="fact">1食<b>${yen(s.price)}</b></div>
+        <div class="fact">1か月（30食）<b>約${yen(s.price*MEALS)}</b></div>
+        <div class="fact">ごはん<b style="font-size:15px">${s.rice}</b></div>
+        <div class="fact">とどく日<b style="font-size:15px">${s.days}</b></div>
+      </div>
+      <div class="note">🍱 ${s.type}</div>
+      <div class="note">💡 ${s.note}</div>
+      <div class="btns">
+        <button class="btn sel" data-pick="${s.id}">${r>=0?"✓ えらんだ（取消）":"これを食べてみたい"}</button>
+        <a class="btn" href="${s.url}" target="_blank" rel="noopener">写真を見る</a>
+      </div></div>`;
+  });
+  h+=`</section><section class="step"><h2><span class="num">2</span>何日くらい 届けてほしい？</h2><div class="opts">`;
+  FREQ.forEach(f=>h+=`<button class="opt ${state.freq===f?"on":""}" data-freq="${f}">${f}</button>`);
+  h+=`</div></section><section class="step"><h2><span class="num">3</span>ひとこと（なくてもOK）</h2>
+    <p class="lead">食べたいもの、苦手なもの、量のことなど</p>
+    <textarea id="memo" placeholder="例：量は多めがいい。魚が好き">${esc(state.memo)}</textarea></section>
+    <p class="disclaimer">※ 値段は東大阪市の協力店一覧（2026年5月26日現在）と各社サイトの表示による目安です。実際の金額・配達エリアは申し込み時に確認します。</p>`;
+  $("#app").innerHTML=h; updateBar();
+}
+function updateBar(){
+  const b=$("#sendBtn"), sm=$("#sum");
+  if(!state.picks.length){sm.innerHTML="まだ えらんでいません";b.disabled=true;return;}
+  const f=SVCS.find(s=>s.id===state.picks[0]), m=f.price*MEALS;
+  sm.innerHTML=`第1希望：<b>${f.name}</b><br>1か月 約${yen(m)}${m>BUDGET?`（予算より約${yen(m-BUDGET)}高い）`:""}`;
+  b.disabled=false;
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-pick],[data-freq]"); if(!t)return;
+  const memo=$("#memo"); if(memo) state.memo=memo.value;
+  if(t.dataset.pick){
+    const id=t.dataset.pick,i=state.picks.indexOf(id);
+    if(i>=0) state.picks.splice(i,1);
+    else{ if(state.picks.length>=2){alert("えらべるのは2つまでです。どちらかを取り消してください。");return;} state.picks.push(id); }
+  }
+  if(t.dataset.freq) state.freq=t.dataset.freq;
+  const y=window.scrollY; render(); window.scrollTo(0,y);
+});
+document.addEventListener("input",e=>{if(e.target.id==="memo")state.memo=e.target.value;});
+
+$("#sendBtn").addEventListener("click",async()=>{
+  if(!state.freq && !confirm("「何日くらい」が まだです。このまま送りますか？"))return;
+  const rec={at:new Date().toLocaleString("ja-JP"),
+    picks:state.picks.map((id,i)=>{const s=SVCS.find(x=>x.id===id);return `第${i+1}希望：${s.name}（1食${yen(s.price)}）`;}),
+    pickIds:state.picks.join(","), freq:state.freq||"未選択", rice:"", memo:state.memo};
+  const b=$("#sendBtn"); b.disabled=true; b.textContent="送信中…";
+  try{
+    if(GAS_URL) await fetch(GAS_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(rec)});
+    else{
+      // スプレッドシート未設定の間は、LINEで息子に送る
+      const a=demoLoad(); a.unshift(rec); demoSave(a);
+      const text=`【夕ごはん選び】\n${rec.picks.join("\n")}\n頻度：${rec.freq}\nひとこと：${rec.memo||"なし"}`;
+      location.href="https://line.me/R/share?text="+encodeURIComponent(text);
+    }
+    $("#bar").style.display="none";
+    $("#app").innerHTML=`<div class="step done"><div class="big">✅</div><h2>送りました！</h2>
+      <p>${GAS_URL?"申し込みは 息子がします。":"LINEが開いたら、送り先に 息子をえらんで 送ってください。"}</p><p style="font-size:16px;color:var(--sub)">${rec.picks.map(esc).join("<br>")}</p>
+      <button class="btn" onclick="location.reload()">えらび直す</button></div>`;
+    window.scrollTo(0,0);
+  }catch(err){ alert("送れませんでした。もう一度押してください。"); b.disabled=false; b.textContent="送る"; }
+});
+
+/* ===== 息子用の確認画面（URL末尾に ?son） ===== */
+async function renderSon(){
+  $("#ttl").textContent="お父さんの選択結果"; $("#subttl").textContent="新しい順に表示"; $("#bar").style.display="none";
+  const app=$("#app"); app.innerHTML=`<div class="empty">読み込み中…</div>`;
+  let rows=[];
+  try{ rows=GAS_URL? await (await fetch(GAS_URL+"?action=list")).json() : demoLoad(); }
+  catch(e){ app.innerHTML=`<div class="err">読み込みに失敗しました：${esc(e.message)}</div>`; return; }
+  if(!rows.length){ app.innerHTML=`<div class="empty">まだ送信はありません。</div>`; return; }
+  let h=GAS_URL?"":`<div class="err">お試しモード（GAS_URL未設定）：このブラウザ内のデータだけ表示しています。</div><br>`;
+  rows.forEach((r,i)=>{
+    const ids=String(r.pickIds||"").split(",").filter(Boolean);
+    const contact=ids.map(id=>{const s=SVCS.find(x=>x.id===id); return s?`<div>${esc(s.name)}：<a href="tel:${s.tel}">${s.tel}</a>／<a href="${s.url}" target="_blank" rel="noopener">ページ</a></div>`:"";}).join("");
+    const picks=Array.isArray(r.picks)?r.picks:String(r.picks||"").split("\n");
+    h+=`<div class="rec"><h3>${i===0?"🆕 最新：":""}${esc(r.at)}</h3><table>
+      <tr><th>希望</th><td>${picks.map(esc).join("<br>")}</td></tr>
+      <tr><th>頻度</th><td>${esc(r.freq)}</td></tr>
+      <tr><th>ひとこと</th><td>${esc(r.memo)||"—"}</td></tr>
+      <tr><th>申込先</th><td>${contact||"—"}</td></tr></table></div>`;
+  });
+  app.innerHTML=h;
+}
+if(new URLSearchParams(location.search).has("son")) renderSon(); else render();
+</script>
+</body>
+</html>
