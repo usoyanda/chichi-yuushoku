@@ -106,6 +106,8 @@ function weekUrl(s){
 const FREQ = ["毎日","日曜以外","平日だけ","週3日くらい"];
 
 const state = {picks:[], freq:null, memo:""};
+try{ Object.assign(state, JSON.parse(sessionStorage.getItem("yuushoku_state")||"{}")); }catch(e){}
+function saveState(){ try{ sessionStorage.setItem("yuushoku_state", JSON.stringify(state)); }catch(e){} }
 const $ = s=>document.querySelector(s);
 const yen = n=>n.toLocaleString()+"円";
 const esc = s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -130,8 +132,8 @@ function render(){
       <div class="note">💡 ${s.note}</div>
       <div class="btns">
         <button class="btn sel" data-pick="${s.id}">${r>=0?"✓ えらんだ（取消）":"これを食べてみたい"}</button>
-        ${s.url&&s.url!==s.week?`<a class="btn" href="${s.url}" target="_blank" rel="noopener">📷 お弁当の写真</a>`:""}
-        ${s.week?`<a class="btn" href="${weekUrl(s)}" target="_blank" rel="noopener">📅 ${s.weekLabel}</a>`:""}
+        ${s.url&&s.url!==s.week?`<a class="btn" href="${s.url}">📷 お弁当の写真</a>`:""}
+        ${s.week?`<a class="btn" href="${weekUrl(s)}">📅 ${s.weekLabel}</a>`:""}
       </div></div>`;
   });
   h+=`</section><section class="step"><h2><span class="num">2</span>何日くらい 届けてほしい？</h2><div class="opts">`;
@@ -140,7 +142,7 @@ function render(){
     <p class="lead">食べたいもの、苦手なもの、量のことなど</p>
     <textarea id="memo" placeholder="例：量は多めがいい。魚が好き">${esc(state.memo)}</textarea></section>
     <p class="disclaimer">※ 値段は東大阪市の協力店一覧（2026年5月26日現在）と各社サイトの表示による目安です。実際の金額・配達エリアは申し込み時に確認します。</p>`;
-  $("#app").innerHTML=h; updateBar();
+  $("#app").innerHTML=h; updateBar(); saveState();
 }
 function updateBar(){
   const b=$("#sendBtn"), sm=$("#sum");
@@ -160,7 +162,7 @@ document.addEventListener("click",e=>{
   if(t.dataset.freq) state.freq=t.dataset.freq;
   const y=window.scrollY; render(); window.scrollTo(0,y);
 });
-document.addEventListener("input",e=>{if(e.target.id==="memo")state.memo=e.target.value;});
+document.addEventListener("input",e=>{if(e.target.id==="memo"){state.memo=e.target.value;saveState();}});
 
 $("#sendBtn").addEventListener("click",async()=>{
   if(!state.freq && !confirm("「何日くらい」が まだです。このまま送りますか？"))return;
@@ -203,7 +205,7 @@ async function renderSon(){
   let h=GAS_URL?"":`<div class="err">お試しモード（GAS_URL未設定）：このブラウザ内のデータだけ表示しています。</div><br>`;
   rows.forEach((r,i)=>{
     const ids=String(r.pickIds||"").split(",").filter(Boolean);
-    const contact=ids.map(id=>{const s=SVCS.find(x=>x.id===id); return s?`<div>${esc(s.name)}：<a href="tel:${s.tel}">${s.tel}</a>／${s.url?`<a href="${s.url}" target="_blank" rel="noopener">ページ</a>`:""}</div>`:"";}).join("");
+    const contact=ids.map(id=>{const s=SVCS.find(x=>x.id===id); return s?`<div>${esc(s.name)}：<a href="tel:${s.tel}">${s.tel}</a>／${s.url?`<a href="${s.url}">ページ</a>`:""}</div>`:"";}).join("");
     const picks=Array.isArray(r.picks)?r.picks:String(r.picks||"").split("\n");
     h+=`<div class="rec"><h3>${i===0?"🆕 最新：":""}${esc(r.at)}</h3><table>
       <tr><th>希望</th><td>${picks.map(esc).join("<br>")}</td></tr>
